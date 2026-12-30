@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Таксі</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%2310b981'/%3E%3Ctext x='50' y='68' font-size='55' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'%3EKč%3C/text%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:sans-serif;background:#111827;color:#f9fafb;padding-bottom:80px}
+h1{font-size:22px;margin:0;padding:16px}
+.tab{display:none;padding:0 16px}
+.tab.on{display:block}
+label{display:block;margin-top:14px;font-size:15px;color:#9ca3af}
+input{width:100%;font-size:24px;padding:12px;border-radius:10px;border:0;background:#1f2937;color:#fff;margin-top:6px}
+.row{display:flex;gap:10px}
+.row div{flex:1}
+.box{background:#1f2937;border-radius:12px;padding:14px;margin-top:16px;font-size:18px}
+.big{font-size:34px;font-weight:bold;color:#34d399}
+button{width:100%;font-size:20px;padding:16px;margin-top:14px;border:0;border-radius:12px;background:#10b981;color:#fff}
+button.gray{background:#374151}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1f2937}
+nav button{margin:0;border-radius:0;background:none;font-size:16px;padding:18px 0}
+nav button.on{color:#34d399}
+.item{padding:10px 0;border-bottom:1px solid #374151}
+</style>
+</head>
+<body>
+<h1>Таксі заробіток</h1>
+
+<div id="t1" class="tab on">
+<label>Дата</label><input id="date" type="date">
+<label>Виторг за день (Kč)</label><input id="rev" type="number" inputmode="decimal">
+<label>Бензин (Kč)</label><input id="fuel" type="number" inputmode="decimal">
+<div class="row">
+<div><label>Оренда за тиждень</label><input id="rentW" type="number" inputmode="decimal" value="6000"></div>
+<div><label>Оренда за день</label><input id="rentD" type="number" disabled></div>
+</div>
+<div class="box">
+Флотилія 10%: <b id="fleet">0</b> Kč<br>
+Чисті за день:<div class="big" id="net">0 Kč</div>
+</div>
+<button onclick="saveDay()">Зберегти день</button>
+</div>
+
+<div id="t2" class="tab"><div id="hist"></div></div>
+
+<div id="t3" class="tab">
+<div class="box">Прогноз, якщо їздити 7 днів так само:<div class="big" id="forecast">0 Kč</div></div>
+<div class="box">Фактично за останні 7 днів:<div class="big" id="actual">0 Kč</div></div>
+<button class="gray" onclick="backup()">Зберегти копію у файл</button>
+<button class="gray" onclick="document.getElementById('file').click()">Відновити з файлу</button>
+<input id="file" type="file" accept=".json" style="display:none" onchange="restore(event)">
+</div>
+
+<nav>
+<button id="b1" class="on" onclick="show(1)">Сьогодні</button>
+<button id="b2" onclick="show(2)">Історія</button>
+<button id="b3" onclick="show(3)">Тиждень</button>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('cs-CZ').replace(/\u00a0/g,' ')+' Kč';
+let days=JSON.parse(localStorage.getItem('days')||'[]');
+$('date').value=new Date().toISOString().slice(0,10);
+$('rentW').value=localStorage.getItem('rentW')||6000;
+function calc(){
+ const rev=+$('rev').value||0, fuel=+$('fuel').value||0, w=+$('rentW').value||0;
+ const rentD=w/7, fleet=rev*0.1;
+ $('rentD').value=Math.round(rentD);
+ $('fleet').textContent=Math.round(fleet);
+ const net=rev-fleet-rentD-fuel;
+ $('net').textContent=fmt(net);
+ localStorage.setItem('rentW',w);
+ return {rev,fuel,fleet,rentD,net};
+}
+['rev','fuel','rentW'].forEach(i=>$(i).addEventListener('input',()=>{calc();render()}));
+function saveDay(){
+ const c=calc(); c.date=$('date').value;
+ days=days.filter(d=>d.date!==c.date); days.push(c);
+ days.sort((a,b)=>b.date.localeCompare(a.date));
+ localStorage.setItem('days',JSON.stringify(days));
+ $('rev').value='';$('fuel').value='';calc();render();show(2);
+}
+function render(){
+ $('hist').innerHTML=days.map(d=>'<div class="item">'+d.date+' — виторг '+fmt(d.rev)+', бензин '+fmt(d.fuel)+'<br><b>Чисті: '+fmt(d.net)+'</b></div>').join('')||'<p>Ще немає днів</p>';
+ const c=calc();
+ $('forecast').textContent=fmt(c.net*7);
+ $('actual').textContent=fmt(days.slice(0,7).reduce((s,d)=>s+d.net,0));
+}
+function show(n){
+ for(let i=1;i<=3;i++){$('t'+i).classList.toggle('on',i===n);$('b'+i).classList.toggle('on',i===n)}
+}
+function backup(){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(days)],{type:'application/json'}));
+ a.download='taxi-kopie-'+new Date().toISOString().slice(0,10)+'.json';a.click();
+}
+function restore(e){
+ const r=new FileReader();
+ r.onload=()=>{days=JSON.parse(r.result);localStorage.setItem('days',JSON.stringify(days));render()};
+ r.readAsText(e.target.files[0]);
+}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+
+// манифест і service worker створюються прямо тут, окремих файлів не треба
+const icon='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#10b981"/><text x="256" y="340" font-size="260" text-anchor="middle" fill="white" font-family="sans-serif" font-weight="bold">Kč</text></svg>');
+const manifest={name:'Таксі заробіток',short_name:'Таксі',start_url:location.href.split('#')[0],display:'standalone',background_color:'#111827',theme_color:'#111827',icons:[{src:icon,sizes:'512x512',type:'image/svg+xml',purpose:'any'}]};
+const ml=document.createElement('link');ml.rel='manifest';
+ml.href=URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'}));
+document.head.appendChild(ml);
+calc();render();
+</script>
+</body>
+</html>
